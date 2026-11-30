@@ -41,4 +41,4 @@ export { AuthError, ErrorCodes } from "@/types";
 
 export { BrowserStorageAdapter, MemoryStorageAdapter } from "@core/storage";
 
-export const VERSION = "1.3.3";
+export const VERSION = "2.0.0";
