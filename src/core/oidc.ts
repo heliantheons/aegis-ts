@@ -26,6 +26,8 @@ export interface IDTokenExpectation {
 }
 
 /** Discovery and JWKS always use the caller's HTTP adapter, including in tests. */
+const CLOCK_TOLERANCE_SECONDS = 30;
+
 export class OIDCProvider {
   readonly issuer: string;
   private metadataPromise?: Promise<ProviderMetadata>;
@@ -80,6 +82,7 @@ export class OIDCProvider {
         audience: this.clientId,
         algorithms: ["RS256"],
         requiredClaims: ["iss", "sub", "aud", "iat", "exp"],
+        clockTolerance: CLOCK_TOLERANCE_SECONDS,
       };
       let result;
       try {
@@ -92,23 +95,44 @@ export class OIDCProvider {
       }
       const claims = result.payload;
       const now = Date.now() / 1000;
+      if (typeof claims.sub !== "string" || !claims.sub) {
+        throw new Error("Invalid ID token subject");
+      }
+      if (typeof claims.iat !== "number" || !Number.isFinite(claims.iat)) {
+        throw new Error("Invalid ID token iat");
+      }
+      if (claims.iat > now + CLOCK_TOLERANCE_SECONDS) {
+        throw new Error("ID token issued in the future");
+      }
       if (
-        typeof claims.sub !== "string" ||
-        !claims.sub ||
-        typeof claims.iat !== "number" ||
-        !Number.isFinite(claims.iat) ||
-        claims.iat > now ||
         typeof claims.exp !== "number" ||
         !Number.isFinite(claims.exp) ||
-        claims.exp <= claims.iat ||
+        claims.exp <= claims.iat
+      ) {
+        throw new Error("Invalid ID token expiration");
+      }
+      if (
+        claims.nbf !== undefined &&
+        (typeof claims.nbf !== "number" ||
+          !Number.isFinite(claims.nbf) ||
+          claims.nbf > now + CLOCK_TOLERANCE_SECONDS ||
+          claims.nbf >= claims.exp)
+      ) {
+        throw new Error("Invalid ID token nbf");
+      }
+      if (
         (claims.azp !== undefined && claims.azp !== this.clientId) ||
         (Array.isArray(claims.aud) &&
           claims.aud.length > 1 &&
-          claims.azp !== this.clientId) ||
-        (expected.nonce !== undefined && claims.nonce !== expected.nonce) ||
-        (expected.subject !== undefined && claims.sub !== expected.subject)
+          claims.azp !== this.clientId)
       ) {
-        throw new Error("ID token claims do not match the authentication flow");
+        throw new Error("ID token authorized party does not match client_id");
+      }
+      if (expected.nonce !== undefined && claims.nonce !== expected.nonce) {
+        throw new Error("ID token nonce mismatch");
+      }
+      if (expected.subject !== undefined && claims.sub !== expected.subject) {
+        throw new Error("ID token subject mismatch");
       }
       for (const field of [
         "nonce",
@@ -124,15 +148,16 @@ export class OIDCProvider {
         claims.auth_time !== undefined &&
         (typeof claims.auth_time !== "number" ||
           !Number.isFinite(claims.auth_time) ||
-          claims.auth_time > now)
+          claims.auth_time > now + CLOCK_TOLERANCE_SECONDS)
       ) {
         throw new Error("Invalid auth_time");
       }
       if (expected.maxAge !== undefined) {
         const earliest =
           expected.maxAge === 0
-            ? (expected.authenticationStartedAt ?? Math.floor(now))
-            : Math.floor(now) - expected.maxAge;
+            ? (expected.authenticationStartedAt ?? Math.floor(now)) -
+              CLOCK_TOLERANCE_SECONDS
+            : Math.floor(now) - expected.maxAge - CLOCK_TOLERANCE_SECONDS;
         if (
           typeof claims.auth_time !== "number" ||
           claims.auth_time < earliest
