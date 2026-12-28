@@ -348,8 +348,12 @@ describe("OIDC callback validation", () => {
     { nonce: "wrong-nonce" },
     { nonce: undefined },
     { exp: 1 },
+    { iat: Math.floor(Date.now() / 1000) + 60 },
     { iat: Math.floor(Date.now() / 1000) + 3600 },
     { iat: "2026-01-01T00:00:00Z" },
+    { nbf: Math.floor(Date.now() / 1000) + 60 },
+    { nbf: "2026-01-01T00:00:00Z" },
+    { auth_time: Math.floor(Date.now() / 1000) + 60 },
     { exp: "2026-01-01T00:00:00Z" },
     { sub: "" },
     { aud: ["portal", "other"] },
@@ -378,6 +382,52 @@ describe("OIDC callback validation", () => {
       expect(await f.storage.getItem(flowKey)).toBeNull();
     },
   );
+
+  it("tolerates small clock skew for iat, nbf and auth_time within 30 seconds", async () => {
+    const f = fixture();
+    const flow = await f.auth.authorize({
+      audience: "hermes",
+      scopes: ["openid"],
+    });
+    const nonce = new URL(flow.url).searchParams.get("nonce")!;
+    const skewedNow = Math.floor(Date.now() / 1000) + 15;
+    f.setResponse(
+      token(
+        await sign(nonce, {
+          iat: skewedNow,
+          nbf: skewedNow,
+          auth_time: skewedNow,
+          exp: skewedNow + 3600,
+        }),
+      ),
+    );
+    await f.auth.handleCallback("code", flow.state);
+    expect(await f.auth.getAccessToken("hermes")).toBe(
+      "opaque-paseto-access-token",
+    );
+  });
+
+  it("accepts a refreshed ID token with minor clock skew on iat and nbf", async () => {
+    const f = fixture();
+    const flow = await f.auth.authorize({ scopes: ["openid"] });
+    f.setResponse(
+      token(await sign(new URL(flow.url).searchParams.get("nonce")!)),
+    );
+    await f.auth.handleCallback("code", flow.state);
+    const skewedNow = Math.floor(Date.now() / 1000) + 15;
+    f.setResponse(
+      token(
+        await sign(undefined, {
+          iat: skewedNow,
+          nbf: skewedNow,
+          exp: skewedNow + 3600,
+        }),
+        "skewed-refreshed-access",
+      ),
+    );
+    await f.auth.refreshToken();
+    expect(await f.auth.getAccessToken()).toBe("skewed-refreshed-access");
+  });
 
   it("accepts an audience array with the matching authorized party", async () => {
     const f = fixture();
