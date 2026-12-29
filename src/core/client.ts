@@ -119,8 +119,9 @@ export class Auth {
 
   async createChallenge(
     req: CreateChallengeRequest,
+    accessToken?: string,
   ): Promise<CreateChallengeResponse> {
-    return this.api.createChallenge(req);
+    return this.api.createChallenge(req, accessToken);
   }
 
   async verifyChallenge(

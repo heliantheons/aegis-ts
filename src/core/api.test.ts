@@ -15,6 +15,41 @@ function stubHTTP(response: HttpResponse<unknown>) {
 }
 
 describe("API contract", () => {
+  it("creates an authenticated TOTP challenge without a client-supplied channel", async () => {
+    const { http, requests } = stubHTTP({
+      status: 200,
+      data: { challenge_id: "ch-1" },
+    });
+    const api = new API(http, "https://aegis.example.com");
+
+    await api.createChallenge(
+      {
+        client_id: "piris",
+        audience: "iris",
+        type: "reset_password",
+        channel_type: "totp",
+      },
+      "iris-uat-token",
+    );
+
+    expect(requests).toEqual([
+      {
+        method: "POST",
+        url: "https://aegis.example.com/api/challenge",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: "Bearer iris-uat-token",
+        },
+        body: JSON.stringify({
+          client_id: "piris",
+          audience: "iris",
+          type: "reset_password",
+          channel_type: "totp",
+        }),
+      },
+    ]);
+  });
+
   it("continues a challenge with POST and a path identifier", async () => {
     const { http, requests } = stubHTTP({
       status: 200,

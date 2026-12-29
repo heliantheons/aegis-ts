@@ -33,11 +33,18 @@ export class API {
 
   async createChallenge(
     req: CreateChallengeRequest,
+    accessToken?: string,
   ): Promise<CreateChallengeResponse> {
+    const headers: Record<string, string> = {
+      "Content-Type": "application/json",
+    };
+    if (accessToken) {
+      headers.Authorization = `Bearer ${accessToken}`;
+    }
     const res = await this.http.request<CreateChallengeResponse>({
       method: "POST",
       url: `${this.endpoint}/api/challenge`,
-      headers: { "Content-Type": "application/json" },
+      headers,
       body: JSON.stringify(req),
     });
     if (res.status !== 200) {

@@ -183,7 +183,15 @@ export interface ConnectionsResponse {
 // ==================== Challenge ====================
 
 export type ChallengeType = string;
-export type ChallengeChannelType = string;
+export type ChallengeChannelType =
+  | "email-code"
+  | "sms-code"
+  | "telegram-code"
+  | "totp"
+  | "webauthn"
+  | "wxmp"
+  | "ttmp"
+  | "almp";
 
 export interface ChallengeRequiredConfig {
   identifier?: string;
@@ -197,7 +205,7 @@ export interface CreateChallengeRequest {
   audience: string;
   type?: ChallengeType;
   channel_type: ChallengeChannelType;
-  channel: string;
+  channel?: string;
 }
 
 export interface CreateChallengeResponse {
